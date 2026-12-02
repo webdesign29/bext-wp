@@ -3,6 +3,16 @@
 All notable changes to **Bext for WordPress** are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/) and the project adheres to semantic versioning.
 
+## [0.5.2] - 2026-12-02
+
+### Added
+- **SDK wire auth.** Loopback SDK calls (`wp_mail` via bext, `bext/enqueue`) now send the site's
+  scoped credential (`X-Bext-Caller-Site` + `X-Bext-Sdk-Token`) read from the host-provisioned
+  `/run/bext-sdk/credentials/<app id>.json` (or `BEXT_WP_SDK_CREDENTIAL_FILE` /
+  `BEXT_WP_SDK_TOKEN`). Without it, a bext running `BEXT_SDK_WIRE_AUTH=enforce` rejects the call
+  and mail falls back to WordPress's own transport. The file is reread per call; missing or
+  malformed credentials fail open exactly as before. The dashboard shows whether one was found.
+
 ## [0.5.1] - 2026-09-11
 
 Maintenance release on the 0.5.x line (sites not yet on 0.6.x): the home-page purge fix from 0.6.1

@@ -55,13 +55,14 @@ class SDK {
 	}
 
 	/**
-	 * @return array{email:bool,jobs:bool,app_id:string}
+	 * @return array{email:bool,jobs:bool,app_id:string,credential:bool}
 	 */
 	public function status(): array {
 		return array(
-			'email'  => $this->email_enabled(),
-			'jobs'   => $this->jobs_enabled(),
-			'app_id' => $this->env->app_id(),
+			'email'      => $this->email_enabled(),
+			'jobs'       => $this->jobs_enabled(),
+			'app_id'     => $this->env->app_id(),
+			'credential' => array() !== $this->env->sdk_auth_headers(),
 		);
 	}
 
