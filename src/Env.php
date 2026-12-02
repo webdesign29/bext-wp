@@ -28,6 +28,13 @@ class Env {
 	const NETWORK_OPTION  = 'bext_wp_network_settings';
 	const PURGE_PATH      = '/__bext/cache/purge-proxy';
 
+	/**
+	 * Where a bext host provisions scoped SDK wire credentials
+	 * (`bext-sdk-credentials.service`): one `<app id>.json` per app, readable
+	 * only by the Unix user the operator's manifest assigns to that app.
+	 */
+	const SDK_CREDENTIAL_DIR = '/run/bext-sdk/credentials';
+
 	/** @var bool|null */
 	private $behind = null;
 
@@ -397,8 +404,89 @@ class Env {
 		);
 	}
 
+	// ---------------------------------------------------------------------
+	// SDK wire auth (loopback)
+	// ---------------------------------------------------------------------
+
 	/**
-	 * Call a bext SDK endpoint (loopback app-id bypass, or cloud bearer).
+	 * Path of this site's scoped SDK credential file. Constant
+	 * `BEXT_WP_SDK_CREDENTIAL_FILE` wins; otherwise the host's provisioned file
+	 * for the current app id. Filterable via `bext/sdk_credential_file`.
+	 */
+	public function sdk_credential_file(): string {
+		if ( defined( 'BEXT_WP_SDK_CREDENTIAL_FILE' ) && BEXT_WP_SDK_CREDENTIAL_FILE ) {
+			$path = (string) BEXT_WP_SDK_CREDENTIAL_FILE;
+		} else {
+			$app  = $this->app_id();
+			$path = self::is_safe_sdk_id( $app ) ? self::SDK_CREDENTIAL_DIR . '/' . $app . '.json' : '';
+		}
+		return (string) apply_filters( 'bext/sdk_credential_file', $path, $this );
+	}
+
+	/**
+	 * The scoped SDK wire credential bext requires on loopback SDK calls once
+	 * `BEXT_SDK_WIRE_AUTH=enforce`: `{caller_site, token}`, or null if none.
+	 *
+	 * Sources, highest first: the `BEXT_WP_SDK_TOKEN` constant (caller =
+	 * `BEXT_WP_SDK_CALLER`, else the app id), then the JSON credential file
+	 * (see sdk_credential_file()). The file is reread on every call so a root
+	 * key rotation is picked up without touching WordPress. Never logged.
+	 *
+	 * @return array{caller_site:string,token:string}|null
+	 */
+	public function sdk_wire_credential(): ?array {
+		if ( defined( 'BEXT_WP_SDK_TOKEN' ) && BEXT_WP_SDK_TOKEN ) {
+			$caller = ( defined( 'BEXT_WP_SDK_CALLER' ) && BEXT_WP_SDK_CALLER ) ? (string) BEXT_WP_SDK_CALLER : $this->app_id();
+			return self::is_safe_sdk_id( $caller ) ? array(
+				'caller_site' => $caller,
+				'token'       => (string) BEXT_WP_SDK_TOKEN,
+			) : null;
+		}
+		$path = $this->sdk_credential_file();
+		if ( '' === $path || ! @is_file( $path ) || ! @is_readable( $path ) ) {
+			return null;
+		}
+		$raw = @file_get_contents( $path, false, null, 0, 4096 );
+		if ( ! is_string( $raw ) || '' === $raw ) {
+			return null;
+		}
+		$data = json_decode( $raw, true );
+		if ( ! is_array( $data ) ) {
+			return null;
+		}
+		$caller = isset( $data['caller_site'] ) ? (string) $data['caller_site'] : '';
+		$token  = isset( $data['token'] ) ? (string) $data['token'] : '';
+		if ( '' === $token || ! self::is_safe_sdk_id( $caller ) ) {
+			return null;
+		}
+		return array(
+			'caller_site' => $caller,
+			'token'       => $token,
+		);
+	}
+
+	/** Wire-auth headers for a loopback SDK call (none in cloud mode: bearer auth). */
+	public function sdk_auth_headers(): array {
+		if ( 'cloud' === $this->mode() ) {
+			return array();
+		}
+		$cred = $this->sdk_wire_credential();
+		if ( null === $cred ) {
+			return array();
+		}
+		return array(
+			'X-Bext-Caller-Site' => $cred['caller_site'],
+			'X-Bext-Sdk-Token'   => $cred['token'],
+		);
+	}
+
+	/** Same shape as bext's own app id check: [A-Za-z0-9._-]+, no "..". */
+	public static function is_safe_sdk_id( string $id ): bool {
+		return '' !== $id && '.' !== $id && false === strpos( $id, '..' ) && 1 === preg_match( '/^[A-Za-z0-9._-]+$/', $id );
+	}
+
+	/**
+	 * Call a bext SDK endpoint (loopback with the scoped wire credential, or cloud bearer).
 	 *
 	 * @param string     $method
 	 * @param string     $path     e.g. '/__bext/sdk/email/send'.
@@ -410,7 +498,7 @@ class Env {
 		$headers = array(
 			'Content-Type'  => 'application/json',
 			'X-Bext-App-Id' => $this->app_id(),
-		) + $this->transport_headers();
+		) + $this->sdk_auth_headers() + $this->transport_headers();
 
 		$args = array(
 			'method'      => strtoupper( $method ),

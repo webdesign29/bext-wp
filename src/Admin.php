@@ -220,6 +220,9 @@ class Admin {
 		$this->kv( 'Email via bext', ! empty( $s['email'] ) ? '<span class="bext-pill ok">on</span>' : '<span class="bext-pill">off</span>', true );
 		$this->kv( 'Jobs via bext', ! empty( $s['jobs'] ) ? '<span class="bext-pill ok">on</span>' : '<span class="bext-pill">off</span>', true );
 		$this->kv( 'App id', esc_html( (string) ( $s['app_id'] ?? '' ) ) );
+		if ( 'cloud' !== $this->env->mode() ) {
+			$this->kv( 'SDK credential', ! empty( $s['credential'] ) ? '<span class="bext-pill ok">found</span>' : '<span class="bext-pill">missing</span>', true );
+		}
 		echo '</table>';
 		echo '<p class="bext-muted">Toggle these under <a href="' . esc_url( admin_url( 'admin.php?page=' . Settings::PAGE ) ) . '">Settings → SDK bridge</a> (or <code>BEXT_WP_SDK_EMAIL</code> / <code>BEXT_WP_SDK_JOBS</code> in wp-config.php).</p>';
 		echo '</div>';

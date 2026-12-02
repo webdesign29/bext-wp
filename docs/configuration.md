@@ -43,7 +43,23 @@ define( 'BEXT_WP_SDK_EMAIL', true );           // wp_mail via bext
 define( 'BEXT_WP_SDK_JOBS', true );            // bext/enqueue
 define( 'BEXT_WP_CAPTURE_WARNINGS', true );    // record PHP warnings
 define( 'BEXT_WP_DISABLE_CACHE', true );       // hard-disable a module (CACHE|CRON|HEALTH|SDK)
+define( 'BEXT_WP_SDK_CREDENTIAL_FILE', '/run/bext-sdk/credentials/my-site.json' ); // SDK wire credential (auto mode)
 ```
+
+## SDK wire auth (auto mode)
+
+bext authenticates loopback SDK calls (email, jobs) with a per-app credential once
+`BEXT_SDK_WIRE_AUTH=enforce`; a call without one is rejected with 403 and the plugin falls back to
+WordPress's own `wp_mail`. The plugin sends `X-Bext-Caller-Site` + `X-Bext-Sdk-Token` from the
+host-provisioned file `/run/bext-sdk/credentials/<app id>.json` (override the path with
+`BEXT_WP_SDK_CREDENTIAL_FILE` or the `bext/sdk_credential_file` filter). The file is reread on each
+call, so a root-key rotation needs no WordPress change.
+
+On the bext host, map the app id to the site's PHP-FPM Unix user in
+`/etc/bext/sdk-host-apps.json` (`"www.example.com": "example-user"`) and let
+`bext-sdk-credentials.service` provision the file (mode 0400, owned by that user). The dashboard's
+*bext SDK bridge* card shows whether the credential was found. Never put the platform root key in
+WordPress.
 
 ## Detection (auto mode)
 
